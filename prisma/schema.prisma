@@ -1,0 +1,466 @@
+// Workforce Management & Line Attendance — MVP schema
+// PostgreSQL + Prisma. UUID primary keys, explicit FKs, soft-deactivate employees.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  LEADER
+}
+
+enum EmployeeStatus {
+  NEW
+  ACTIVE
+  INACTIVE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LEAVE
+  UNKNOWN
+}
+
+enum AttendanceSessionStatus {
+  DRAFT
+  COMPLETED
+}
+
+enum TransferStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  COMPLETED
+  CANCELLED
+}
+
+enum TransferItemStatus {
+  REQUESTED
+  ACTIVE
+  RETURNED
+  CANCELLED
+}
+
+enum OtRegistrationStatus {
+  PENDING
+  ASSIGNED
+  CANCELLED
+}
+
+enum OtRecordSource {
+  MANUAL
+  LINE_PLAN
+  REGISTRATION
+}
+
+enum OtBorrowStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum OtBorrowItemStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum ShiftMode {
+  DAY
+  NIGHT
+}
+
+model SystemSetting {
+  id                 String    @id @default("00000000-0000-0000-0000-000000000001") @db.Uuid
+  shiftMode          ShiftMode @default(DAY)
+  dayReleaseMinute   Int       @default(600)
+  nightReleaseMinute Int       @default(300)
+  updatedById        String?   @db.Uuid
+  updatedAt          DateTime  @updatedAt
+
+  updatedBy User? @relation("SystemSettingUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("system_settings")
+}
+
+model Skill {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @unique
+  sortOrder Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  employees Employee[]
+
+  @@map("skills")
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  username     String?  @unique
+  passwordHash String
+  fullName     String
+  role         Role     @default(LEADER)
+  isActive     Boolean  @default(true)
+  mustChangePassword Boolean @default(false)
+  // The single Leader authorised by Admin to allocate the common manpower pool.
+  isPoolCoordinator Boolean @default(false)
+  // A leader manages exactly one production line. Admins have null.
+  lineId       String?  @unique @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  line              ProductionLine?     @relation("LineLeader", fields: [lineId], references: [id], onDelete: SetNull)
+  completedSessions AttendanceSession[] @relation("SessionCompletedBy")
+  requestedTransfers TransferRequest[]  @relation("TransferRequestedBy")
+  decidedTransfers   TransferRequest[]  @relation("TransferDecidedBy")
+  attendanceUpdates  AttendanceRecord[] @relation("RecordUpdatedBy")
+  otRecords          OtRecord[]             @relation("OtCreatedBy")
+  otPlansUpdated     DailyOtPlan[]          @relation("OtPlanUpdatedBy")
+  registrationsTaken OtRegistration[]       @relation("OtRegistrationAssignedBy")
+  otBorrowRequestsMade    OtBorrowRequest[] @relation("OtBorrowRequestedBy")
+  otBorrowRequestsDecided OtBorrowRequest[] @relation("OtBorrowDecidedBy")
+  systemSettingsUpdated   SystemSetting[]   @relation("SystemSettingUpdatedBy")
+  pushSubscriptions  PushSubscription[]      @relation("PushSubscriptionUser")
+  auditLogs          AuditLog[]             @relation("AuditActor")
+  poolEntriesCreated ManpowerPoolEntry[]    @relation("PoolPooledBy")
+  poolEntriesAssigned ManpowerPoolEntry[]   @relation("PoolAssignedBy")
+
+  @@map("users")
+}
+
+model ProductionLine {
+  id                String   @id @default(uuid()) @db.Uuid
+  code              String   @unique
+  name              String
+  requiredHeadcount Int      @default(0)
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  leader              User?                @relation("LineLeader")
+  employees           Employee[]           @relation("EmployeeHomeLine")
+  attendanceSessions  AttendanceSession[]
+  requestingTransfers TransferRequest[]    @relation("TransferRequestingLine")
+  providingTransfers  TransferRequest[]    @relation("TransferProvidingLine")
+  otRecords           OtRecord[]
+  otPlans             DailyOtPlan[]
+  otRegistrationsHome OtRegistration[]     @relation("OtRegistrationHomeLine")
+  otRegistrationsIn   OtRegistration[]     @relation("OtRegistrationAssignedLine")
+  otBorrowRequestsHome       OtBorrowRequest[] @relation("OtBorrowHomeLine")
+  otBorrowRequestsRequesting OtBorrowRequest[] @relation("OtBorrowRequestingLine")
+  poolSourceEntries          ManpowerPoolEntry[] @relation("PoolSourceLine")
+  poolTargetEntries          ManpowerPoolEntry[] @relation("PoolTargetLine")
+
+  @@map("production_lines")
+}
+
+model Employee {
+  id             String         @id @default(uuid()) @db.Uuid
+  employeeCode   String         @unique
+  fullName       String
+  homeLineId     String         @db.Uuid
+  joinDate       DateTime       @db.Date
+  status         EmployeeStatus @default(NEW)
+  note           String?
+  station        String?
+  skillId        String?        @db.Uuid
+  deactivatedAt  DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  homeLine          ProductionLine     @relation("EmployeeHomeLine", fields: [homeLineId], references: [id])
+  skill             Skill?             @relation(fields: [skillId], references: [id], onDelete: SetNull)
+  attendanceRecords AttendanceRecord[]
+  transferItems     TransferItem[]
+  otRecords         OtRecord[]
+  otRegistrations   OtRegistration[]
+  poolEntries       ManpowerPoolEntry[]
+
+  @@index([homeLineId, status])
+  @@index([skillId])
+  @@index([fullName])
+  @@map("employees")
+}
+
+model AttendanceSession {
+  id            String                  @id @default(uuid()) @db.Uuid
+  lineId        String                  @db.Uuid
+  workDate      DateTime                @db.Date
+  status        AttendanceSessionStatus @default(DRAFT)
+  // Snapshot for this day's plan; null on legacy sessions falls back to line.requiredHeadcount.
+  requiredHeadcount Int?
+  completedAt   DateTime?
+  completedById String?                 @db.Uuid
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+
+  line        ProductionLine     @relation(fields: [lineId], references: [id])
+  completedBy User?              @relation("SessionCompletedBy", fields: [completedById], references: [id], onDelete: SetNull)
+  records     AttendanceRecord[]
+  auditLogs   AuditLog[]
+
+  @@unique([lineId, workDate])
+  @@index([workDate, status])
+  @@map("attendance_sessions")
+}
+
+model AttendanceRecord {
+  id         String           @id @default(uuid()) @db.Uuid
+  sessionId  String           @db.Uuid
+  employeeId String           @db.Uuid
+  status     AttendanceStatus @default(UNKNOWN)
+  note       String?
+  checkInMinute  Int?
+  checkOutMinute Int?
+  updatedById String?         @db.Uuid
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  session   AttendanceSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  employee  Employee          @relation(fields: [employeeId], references: [id])
+  updatedBy User?             @relation("RecordUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([sessionId, employeeId])
+  @@map("attendance_records")
+}
+
+model TransferRequest {
+  id               String         @id @default(uuid()) @db.Uuid
+  requestingLineId String         @db.Uuid
+  providingLineId  String         @db.Uuid
+  requestedById    String         @db.Uuid
+  decidedById      String?        @db.Uuid
+  status           TransferStatus @default(PENDING)
+  reason           String
+  startDate        DateTime       @db.Date
+  endDate          DateTime       @db.Date
+  requestedCount   Int?
+  note             String?
+  decidedAt        DateTime?
+  completedAt      DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  requestingLine ProductionLine @relation("TransferRequestingLine", fields: [requestingLineId], references: [id])
+  providingLine  ProductionLine @relation("TransferProvidingLine", fields: [providingLineId], references: [id])
+  requestedBy    User           @relation("TransferRequestedBy", fields: [requestedById], references: [id])
+  decidedBy      User?          @relation("TransferDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+  items          TransferItem[]
+
+  @@index([status, startDate])
+  @@index([providingLineId, status])
+  @@index([requestingLineId, status])
+  @@map("transfer_requests")
+}
+
+model TransferItem {
+  id         String             @id @default(uuid()) @db.Uuid
+  requestId  String             @db.Uuid
+  employeeId String             @db.Uuid
+  status     TransferItemStatus @default(REQUESTED)
+  assignedAt DateTime?
+  returnedAt DateTime?
+  note       String?
+  createdAt  DateTime           @default(now())
+  updatedAt  DateTime           @updatedAt
+
+  request  TransferRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  employee Employee        @relation(fields: [employeeId], references: [id])
+
+  @@unique([requestId, employeeId])
+  @@index([employeeId, status])
+  @@map("transfer_items")
+}
+
+model OtRecord {
+  id           String   @id @default(uuid()) @db.Uuid
+  employeeId   String   @db.Uuid
+  otDate       DateTime @db.Date
+  actualLineId String   @db.Uuid
+  startMinute  Int
+  endMinute    Int
+  totalMinutes Int
+  note         String?
+  source       OtRecordSource @default(MANUAL)
+  createdById  String   @db.Uuid
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  employee     Employee        @relation(fields: [employeeId], references: [id])
+  actualLine   ProductionLine  @relation(fields: [actualLineId], references: [id])
+  createdBy    User            @relation("OtCreatedBy", fields: [createdById], references: [id])
+  registration OtRegistration?
+
+  @@index([otDate])
+  @@index([actualLineId, otDate])
+  @@index([employeeId, otDate])
+  @@map("ot_records")
+}
+
+model DailyOtPlan {
+  id             String   @id @default(uuid()) @db.Uuid
+  lineId         String   @db.Uuid
+  workDate       DateTime @db.Date
+  plannedMinutes Int      @default(0)
+  startMinute    Int      @default(1050)
+  note           String?
+  updatedById    String?  @db.Uuid
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  line      ProductionLine @relation(fields: [lineId], references: [id])
+  updatedBy User?          @relation("OtPlanUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@unique([lineId, workDate])
+  @@index([workDate])
+  @@map("daily_ot_plans")
+}
+
+model OtRegistration {
+  id               String               @id @default(uuid()) @db.Uuid
+  employeeId       String               @db.Uuid
+  workDate         DateTime             @db.Date
+  homeLineId       String               @db.Uuid
+  requestedMinutes Int
+  note             String?
+  status           OtRegistrationStatus @default(PENDING)
+  assignedLineId   String?              @db.Uuid
+  assignedById     String?              @db.Uuid
+  assignedAt       DateTime?
+  otRecordId       String?              @unique @db.Uuid
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  employee     Employee        @relation(fields: [employeeId], references: [id])
+  homeLine     ProductionLine  @relation("OtRegistrationHomeLine", fields: [homeLineId], references: [id])
+  assignedLine ProductionLine? @relation("OtRegistrationAssignedLine", fields: [assignedLineId], references: [id], onDelete: SetNull)
+  assignedBy   User?           @relation("OtRegistrationAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+  otRecord     OtRecord?       @relation(fields: [otRecordId], references: [id])
+  borrowItems  OtBorrowItem[]
+
+  @@unique([employeeId, workDate])
+  @@index([workDate, status, homeLineId])
+  @@map("ot_registrations")
+}
+
+model OtBorrowRequest {
+  id               String         @id @default(uuid()) @db.Uuid
+  workDate         DateTime       @db.Date
+  homeLineId       String         @db.Uuid
+  requestingLineId String         @db.Uuid
+  requestedById    String         @db.Uuid
+  decidedById      String?        @db.Uuid
+  status           OtBorrowStatus @default(PENDING)
+  startMinute      Int
+  endMinute        Int
+  note             String?
+  decidedAt        DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  homeLine       ProductionLine @relation("OtBorrowHomeLine", fields: [homeLineId], references: [id])
+  requestingLine ProductionLine @relation("OtBorrowRequestingLine", fields: [requestingLineId], references: [id])
+  requestedBy    User           @relation("OtBorrowRequestedBy", fields: [requestedById], references: [id])
+  decidedBy      User?          @relation("OtBorrowDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+  items          OtBorrowItem[]
+
+  @@index([workDate, status])
+  @@index([homeLineId, status])
+  @@index([requestingLineId, status])
+  @@map("ot_borrow_requests")
+}
+
+model OtBorrowItem {
+  id             String             @id @default(uuid()) @db.Uuid
+  requestId      String             @db.Uuid
+  registrationId String             @db.Uuid
+  status         OtBorrowItemStatus @default(PENDING)
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  request      OtBorrowRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  registration OtRegistration  @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+
+  @@unique([requestId, registrationId])
+  @@index([registrationId])
+  @@map("ot_borrow_items")
+}
+
+model PushSubscription {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  endpoint  String   @unique
+  p256dh    String
+  auth      String
+  userAgent String?
+  createdAt DateTime @default(now())
+
+  user User @relation("PushSubscriptionUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+model AuditLog {
+  id         String   @id @default(uuid()) @db.Uuid
+  actorId    String?  @db.Uuid
+  action     String
+  entityType String
+  entityId   String   @db.Uuid
+  lineId     String?  @db.Uuid
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  actor       User?            @relation("AuditActor", fields: [actorId], references: [id], onDelete: SetNull)
+  // Optional back-reference so attendance history can be queried per session.
+  session     AttendanceSession? @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sessionId   String?          @db.Uuid
+
+  @@index([entityType, entityId])
+  @@index([actorId, createdAt])
+  @@index([sessionId, createdAt])
+  @@map("audit_logs")
+}
+
+enum ManpowerPoolStatus {
+  POOLED
+  ASSIGNED
+}
+
+model ManpowerPoolEntry {
+  id           String              @id @default(uuid()) @db.Uuid
+  workDate     DateTime            @db.Date
+  employeeId   String              @db.Uuid
+  sourceLineId String              @db.Uuid
+  targetLineId String?             @db.Uuid
+  status       ManpowerPoolStatus  @default(POOLED)
+  pooledById   String              @db.Uuid
+  assignedById String?             @db.Uuid
+  assignedAt   DateTime?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+
+  employee   Employee       @relation(fields: [employeeId], references: [id])
+  sourceLine ProductionLine @relation("PoolSourceLine", fields: [sourceLineId], references: [id])
+  targetLine ProductionLine? @relation("PoolTargetLine", fields: [targetLineId], references: [id])
+  pooledBy   User           @relation("PoolPooledBy", fields: [pooledById], references: [id])
+  assignedBy User?          @relation("PoolAssignedBy", fields: [assignedById], references: [id], onDelete: SetNull)
+
+  @@unique([employeeId, workDate])
+  @@index([workDate, status])
+  @@index([sourceLineId, workDate])
+  @@index([targetLineId, workDate])
+  @@map("manpower_pool_entries")
+}

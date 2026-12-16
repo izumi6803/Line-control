@@ -1,0 +1,11 @@
+.env
+.env.local
+.env*.local
+artifacts
+scripts
+node_modules
+.next
+out
+*.tsbuildinfo
+DEPLOY_CREDENTIALS.local.txt
+prisma/data/seed-data.json

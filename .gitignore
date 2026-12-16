@@ -1,0 +1,17 @@
+node_modules
+.next
+out
+.env
+.env.local
+.env*.local
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+build.log
+.DS_Store
+DEPLOY_CREDENTIALS.local.txt
+.vercel
+.pgdata/
+artifacts/
+scripts/
+prisma/data/seed-data.json

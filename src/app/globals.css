@@ -1,0 +1,179 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --background: #f3f4f1;
+  --surface: #ffffff;
+  --surface-muted: #f8f9f6;
+  --surface-hover: #f2f4ef;
+  --foreground: #171a18;
+  --muted: #68716a;
+  --border: #e3e6df;
+  --border-strong: #cdd3c9;
+  --primary: #0e4d64;
+  --primary-hover: #0a3d50;
+  --primary-soft: #e8f0f3;
+  --primary-foreground: #ffffff;
+  --success: #1e6b45;
+  --success-soft: #e9f4ee;
+  --warning: #8a5a0b;
+  --warning-soft: #fbf2e2;
+  --danger: #a32b24;
+  --danger-soft: #fbedec;
+  --secondary: #e9ece6;
+  --secondary-foreground: #2d332e;
+  --item-hover: #f1f3ee;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #0d1210;
+  --surface: #151b18;
+  --surface-muted: #1a221e;
+  --surface-hover: #202a25;
+  --foreground: #e7ece8;
+  --muted: #93a199;
+  --border: #29332d;
+  --border-strong: #3a463f;
+  --primary: #66b3c4;
+  --primary-hover: #84c7d4;
+  --primary-soft: #173039;
+  --primary-foreground: #061214;
+  --success: #76c79a;
+  --success-soft: #16291f;
+  --warning: #e0ae62;
+  --warning-soft: #2b2315;
+  --danger: #ef8b84;
+  --danger-soft: #2e1a18;
+  --secondary: #232c27;
+  --secondary-foreground: #dce4df;
+  --item-hover: #202a25;
+}
+
+* {
+  box-sizing: border-box;
+  border-color: var(--border);
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-feature-settings: "tnum" 1;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: var(--primary-soft);
+  color: var(--primary-hover);
+}
+
+:where(a, button, [role="button"], summary):focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Inputs already communicate focus with their border + soft ring. */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+}
+
+button,
+a,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Thin, quiet scrollbars: appear while hovering or scrolling the region. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+*:hover {
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+*:hover::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  background-clip: content-box;
+}
+
+@layer base {
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+}
+
+@layer utilities {
+  .card {
+    @apply rounded-lg border border-border bg-surface;
+  }
+
+  .page-title {
+    @apply text-xl font-semibold tracking-tight text-foreground;
+  }
+
+  .table-th {
+    @apply whitespace-nowrap px-4 py-2.5 text-left text-xs font-medium text-muted;
+  }
+
+  .table-td {
+    @apply px-4 py-3 text-sm text-foreground;
+  }
+
+  .field-label {
+    @apply text-sm font-medium text-foreground;
+  }
+
+  .field-error {
+    @apply text-xs text-danger;
+  }
+}

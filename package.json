@@ -1,0 +1,59 @@
+{
+  "name": "workforce-management",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "prisma generate && next build",
+    "start": "next start",
+    "db:push": "prisma db push",
+    "db:indexes": "tsx prisma/apply-indexes.ts",
+    "db:seed": "prisma db seed",
+    "db:setup": "prisma db push && npm run db:indexes && prisma db seed",
+    "db:reset": "prisma db push --force-reset && npm run db:indexes && prisma db seed",
+    "db:studio": "prisma studio",
+    "check:gate": "tsx scripts/ot-gate-check.ts",
+    "check:api": "node scripts/api-check.mjs",
+    "check:ot": "node scripts/line-ot-check.mjs",
+    "check:security": "node scripts/security-check.mjs",
+    "check:visual": "node scripts/visual-check.mjs",
+    "postinstall": "prisma generate"
+  },
+  "prisma": {
+    "seed": "tsx prisma/seed.ts"
+  },
+  "dependencies": {
+    "@hookform/resolvers": "^5.2.1",
+    "@prisma/client": "6.19.0",
+    "bcryptjs": "^3.0.2",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "date-fns": "^4.1.0",
+    "exceljs": "^4.4.0",
+    "jose": "^6.1.0",
+    "lucide-react": "^0.468.0",
+    "next": "15.5.29",
+    "qrcode": "^1.5.4",
+    "react": "19.1.1",
+    "react-dom": "19.1.1",
+    "react-hook-form": "^7.62.0",
+    "sonner": "^2.0.7",
+    "tailwind-merge": "^2.6.0",
+    "web-push": "^4.0.0",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/qrcode": "^1.5.6",
+    "@types/react": "^19.0.3",
+    "@types/react-dom": "^19.0.2",
+    "@types/web-push": "^3.6.4",
+    "autoprefixer": "^10.4.20",
+    "playwright-core": "^1.66.0",
+    "postcss": "^8.4.49",
+    "prisma": "6.19.0",
+    "tailwindcss": "3.4.19",
+    "tsx": "^4.20.3",
+    "typescript": "^5.7.2"
+  }
+}
