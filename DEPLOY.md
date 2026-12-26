@@ -7,7 +7,7 @@
 | Thành phần | Dịch vụ |
 |---|---|
 | Web / API | Vercel — project `workforce-management` (`shins-projects-fb2bae44`) |
-| Database | Neon PostgreSQL Free — resource `neon-fulvous-window`, region `us-east-1` |
+| Database | Neon PostgreSQL Free — resource `neon-singapore`, region `ap-southeast-1` (Singapore) |
 | Domain | Alias Vercel `workforce-management-gules.vercel.app` |
 | Push | Web Push VAPID, HTTPS bắt buộc |
 
@@ -21,7 +21,7 @@ npx tsc --noEmit
 vercel --prod --yes --scope shins-projects-fb2bae44
 ```
 
-Project đã link sẵn. `vercel.json` ép framework Next.js và đặt Functions ở region **Singapore (`sin1`)**. Database Neon hiện vẫn ở `us-east-1`; muốn giảm độ trễ DB cần tạo project Neon mới ở Singapore và cập nhật biến môi trường.
+Project đã link sẵn. `vercel.json` ép framework Next.js và đặt Functions ở region **Singapore (`sin1`)**. Database production dùng Neon resource `neon-singapore` ở **Singapore (`ap-southeast-1`)**; dữ liệu đã migrate từ resource cũ `neon-fulvous-window` (`us-east-1`). Resource cũ đã disconnect khỏi Vercel nhưng vẫn giữ lại để backup/rollback.
 
 Nếu đổi schema Prisma, phải push schema lên Neon **trước** khi deploy:
 
@@ -73,7 +73,7 @@ Không gửi file credentials qua kênh công khai; nên đổi mật khẩu adm
 - Rate limit đăng nhập hiện lưu in-memory theo instance serverless; production nên dùng rate limit phân tán (Upstash/Cloudflare).
 - Cổng nhân viên chỉ cần mã nhân viên. Với dữ liệu thật, nên bổ sung PIN/OTP trước khi mở rộng.
 - Nhân lực hỗ trợ khóa theo ngày hiện tại; ngày khác chỉ xem lịch sử. Sau khi deploy bản có xoá 2 bước, chạy `node --env-file=.env.local scripts/sync-inactive-attendance.mjs` (hoặc với `DATABASE_URL_UNPOOLED`) để gỡ record điểm danh/pool của nhân viên **Đã nghỉ** cũ.
-- Neon đang ở `us-east-1`; người dùng Việt Nam sẽ có độ trễ mạng. Có thể tạo lại DB ở Singapore và cập nhật `DATABASE_URL` nếu cần.
+- DB production và Functions đều ở Singapore (`ap-southeast-1` / `sin1`), nên độ trễ từ Việt Nam thấp. Nếu tạo Neon project mới, chọn region Singapore (`ap-southeast-1`); backup/migrate dữ liệu trước khi đổi `DATABASE_URL`.
 - Web Push chỉ hoạt động trên HTTPS và sau khi người dùng bấm **Bật thông báo đẩy**.
 
 ## Kiểm tra nhanh
